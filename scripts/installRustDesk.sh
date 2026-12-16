@@ -6,7 +6,7 @@
 #   bash scripts/installRustDesk.sh               # install/upgrade, prompt for the remote connection password, print ID
 #   bash scripts/installRustDesk.sh --update-only # install/upgrade only, keep existing password
 #
-# Uses RustDesk's public servers. Record the ID and password in Hudu.
+# Uses RustDesk's public servers. Record the ID and password in Passportal.
 # The password is NOT saved on this device.
 # ====================================================
 
@@ -129,7 +129,7 @@ done
 
 echo ""
 echo "======================================"
-echo " RECORD THESE IN HUDU NOW"
+echo " RECORD THESE IN PASSPORTAL NOW"
 echo "======================================"
 echo " Host:        $(hostname)"
 echo " RustDesk ID: ${RD_ID:-<not ready - run: sudo rustdesk --get-id>}"

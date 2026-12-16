@@ -84,7 +84,7 @@ bash ~/DisplayStation/scripts/installRustDesk.sh
 - Installs the latest RustDesk client using RustDesk's public servers and enables the background service so it survives reboots.
 - **Prompts for the remote connection password** (minimum 12 characters, entered twice). Leave it blank to have the script generate a random 128-character password and print it.
 - Prints the **RustDesk ID** at the end.
-- **Record the ID and password in Hudu** under the client's asset for this NUC. The password is not saved anywhere on the device.
+- **Record the ID and password in Passportal** under the client, as a credential for this NUC. The password is not saved anywhere on the device.
 
 ### 12. Launch and test
 - DisplayStation icon → **Start DisplayStation**. It should work right away without a reboot.
@@ -101,6 +101,14 @@ bash ~/DisplayStation/scripts/installRustDesk.sh
   sudo apt update && sudo apt upgrade -y
   bash ~/DisplayStation/scripts/installRustDesk.sh --update-only
   ```
+- **Devices deployed before RustDesk was added (December 2026):** "Check for Updates" downloads the new scripts but does not run them. On each older device, update first, then open a terminal and run:
+  ```bash
+  echo $XDG_SESSION_TYPE                            # "x11" = skip the next line, "wayland" = run it
+  bash ~/DisplayStation/scripts/configureZorin.sh   # switches the login to Xorg (safe to re-run)
+  bash ~/DisplayStation/scripts/installRustDesk.sh  # installs RustDesk and prompts for the password
+  sudo reboot
+  ```
+  Record the RustDesk ID and password in Passportal, then confirm the cameras come back up after the reboot and that you can connect remotely.
 - **Starting over:** DisplayStation icon → **Restore Defaults** deletes all cameras and layouts.
 
 ---
