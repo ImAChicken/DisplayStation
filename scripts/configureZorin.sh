@@ -13,7 +13,7 @@ fi
 CURRENT_USER=$(whoami)
 
 echo ""
-echo "[1/6] Configuring Panel..."
+echo "[1/7] Configuring Panel..."
 
 # Hide from every window, and only when a window actually overlaps the panel.
 # Zorin 18 uses intellihide-behaviour, not intellihide-mode.
@@ -24,7 +24,7 @@ gsettings set org.gnome.shell.extensions.zorin-taskbar intellihide-hide-from-win
 echo "Panel configured."
 echo ""
 
-echo "[2/6] Setting Super key behavior..."
+echo "[2/7] Setting Super key behavior..."
 
 gsettings set org.gnome.mutter overlay-key '' 2>/dev/null
 gsettings set org.gnome.mutter overlay-key 'Super_L' 2>/dev/null
@@ -32,7 +32,7 @@ gsettings set org.gnome.mutter overlay-key 'Super_L' 2>/dev/null
 echo "Super key configured."
 echo ""
 
-echo "[3/6] Disabling screen blanking & sleep..."
+echo "[3/7] Disabling screen blanking & sleep..."
 
 gsettings set org.gnome.desktop.session idle-delay 0
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
@@ -42,7 +42,7 @@ gsettings set org.gnome.desktop.screensaver lock-enabled false
 echo "Sleep and lock disabled."
 echo ""
 
-echo "[4/6] Disabling ALL automatic updates..."
+echo "[4/7] Disabling ALL automatic updates..."
 
 # Disable GUI update checks
 gsettings set com.ubuntu.update-manager check-dist-upgrades 'never' 2>/dev/null
@@ -84,7 +84,7 @@ EOF
 echo "Automatic updates fully disabled."
 echo ""
 
-echo "[5/6] Enabling Auto Login..."
+echo "[5/7] Enabling Auto Login..."
 
 GDM_CONF="/etc/gdm3/custom.conf"
 
@@ -103,7 +103,22 @@ fi
 echo "Auto login enabled for user: $CURRENT_USER"
 echo ""
 
-echo "[6/6] Finished."
+echo "[6/7] Disabling Wayland (forcing Xorg for remote access)..."
+
+# RustDesk and most remote tools need Xorg. Uncomment or add WaylandEnable=false
+# inside the [daemon] section of the GDM config.
+if grep -q "^#\?WaylandEnable" $GDM_CONF; then
+    sudo sed -i "s/^#\?WaylandEnable=.*/WaylandEnable=false/" $GDM_CONF
+elif grep -q "^\[daemon\]" $GDM_CONF; then
+    sudo sed -i "/^\[daemon\]/a WaylandEnable=false" $GDM_CONF
+else
+    printf "[daemon]\nWaylandEnable=false\n" | sudo tee -a $GDM_CONF > /dev/null
+fi
+
+echo "Wayland disabled. Xorg will be used after reboot."
+echo ""
+
+echo "[7/7] Finished."
 
 echo ""
 echo "======================================"
