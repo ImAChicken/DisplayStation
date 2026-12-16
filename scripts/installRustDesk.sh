@@ -3,27 +3,17 @@
 # DisplayStation - RustDesk unattended access setup
 #
 # Usage:
-#   bash scripts/installRustDesk.sh               # install/upgrade, set a NEW password, print ID + password
+#   bash scripts/installRustDesk.sh               # install/upgrade, prompt for the remote connection password, print ID
 #   bash scripts/installRustDesk.sh --update-only # install/upgrade only, keep existing password
 #
-# Record the printed ID and password in Hudu. The password is NOT saved on this device.
+# Uses RustDesk's public servers. Record the ID and password in Hudu.
+# The password is NOT saved on this device.
 # ====================================================
 
 set -uo pipefail
 
-# ----------------------------------------------------
-# ATG RustDesk server settings
-# Leave blank to use RustDesk's public servers (not recommended for client sites).
-# Fill in EITHER the three server values OR the exported config string.
-# ----------------------------------------------------
-RUSTDESK_ID_SERVER=""      # e.g. rustdesk.example.com
-RUSTDESK_RELAY_SERVER=""   # usually the same host as the ID server
-RUSTDESK_KEY=""            # contents of id_ed25519.pub from the server's data folder
-RUSTDESK_CONFIG_STRING=""  # alternative: config string exported from a configured client
-
-PW_LENGTH=128              # unattended-access password length (letters and digits only)
-
-# ----------------------------------------------------
+MIN_PW_LENGTH=12    # shortest password accepted at the prompt
+GEN_PW_LENGTH=128   # length used if the tech leaves the prompt blank
 
 if [ "$EUID" -eq 0 ]; then
     echo "Run this script as the normal user, NOT sudo."
@@ -86,34 +76,46 @@ sleep 5   # give the service time to create its config
 if [ "$UPDATE_ONLY" -eq 1 ]; then
     echo ""
     echo "RustDesk updated: $(rustdesk --version 2>/dev/null || echo 'version unknown')"
-    echo "Existing password and server settings were kept."
+    echo "Existing password was kept."
     exit 0
 fi
 
 # ----------------------------------------------------
-# 3. Point the client at the ATG server
+# 3. Prompt for the remote connection password
 # ----------------------------------------------------
-echo "[3/4] Applying server settings..."
+echo "[3/4] Remote connection password"
+echo "Enter the password techs will use to connect to this DisplayStation."
+echo "Leave it blank to generate a random ${GEN_PW_LENGTH}-character password."
 
-if [ -n "$RUSTDESK_CONFIG_STRING" ]; then
-    sudo rustdesk --config "$RUSTDESK_CONFIG_STRING"
-    echo "Applied exported config string."
-elif [ -n "$RUSTDESK_ID_SERVER" ]; then
-    sudo rustdesk --option custom-rendezvous-server "$RUSTDESK_ID_SERVER"
-    sudo rustdesk --option relay-server "${RUSTDESK_RELAY_SERVER:-$RUSTDESK_ID_SERVER}"
-    [ -n "$RUSTDESK_KEY" ] && sudo rustdesk --option key "$RUSTDESK_KEY"
-    echo "Using ID server: $RUSTDESK_ID_SERVER"
-else
-    echo "WARNING: No ATG server configured. Using RustDesk public servers."
+GENERATED=0
+while true; do
+    read -r -s -p "Password: " RD_PASSWORD; echo
+    if [ -z "$RD_PASSWORD" ]; then
+        RD_PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$GEN_PW_LENGTH")"
+        GENERATED=1
+        break
+    fi
+    if [ "${#RD_PASSWORD}" -lt "$MIN_PW_LENGTH" ]; then
+        echo "Password must be at least $MIN_PW_LENGTH characters. Try again."
+        continue
+    fi
+    read -r -s -p "Confirm password: " RD_CONFIRM; echo
+    if [ "$RD_PASSWORD" = "$RD_CONFIRM" ]; then
+        break
+    fi
+    echo "Passwords did not match. Try again."
+done
+unset RD_CONFIRM
+
+# ----------------------------------------------------
+# 4. Apply the password
+# ----------------------------------------------------
+echo "[4/4] Applying password..."
+
+if ! sudo rustdesk --password "$RD_PASSWORD" > /dev/null; then
+    echo "ERROR: Failed to set the RustDesk password."
+    exit 1
 fi
-
-# ----------------------------------------------------
-# 4. Set a unique unattended-access password
-# ----------------------------------------------------
-echo "[4/4] Setting unattended-access password..."
-
-RD_PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$PW_LENGTH")"
-sudo rustdesk --password "$RD_PASSWORD" > /dev/null
 
 sudo systemctl restart rustdesk
 sleep 5
@@ -129,10 +131,15 @@ echo ""
 echo "======================================"
 echo " RECORD THESE IN HUDU NOW"
 echo "======================================"
-echo " Host:     $(hostname)"
+echo " Host:        $(hostname)"
 echo " RustDesk ID: ${RD_ID:-<not ready - run: sudo rustdesk --get-id>}"
-echo " Password:"
-echo "$RD_PASSWORD"
+if [ "$GENERATED" -eq 1 ]; then
+    echo " Generated password:"
+    echo "$RD_PASSWORD"
+else
+    echo " Password:    (the one you just entered)"
+fi
 echo "======================================"
 echo "The password is not stored anywhere on this device."
 echo "Test a connection from the office before leaving site."
+unset RD_PASSWORD

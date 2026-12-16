@@ -81,7 +81,9 @@ Located in `~/DisplayStation/SETTINGS.txt`:
 ```bash
 bash ~/DisplayStation/scripts/installRustDesk.sh
 ```
-- Installs the latest RustDesk client, generates a unique unattended-access password, applies the ATG RustDesk server settings, and prints the **RustDesk ID and password**.
+- Installs the latest RustDesk client using RustDesk's public servers and enables the background service so it survives reboots.
+- **Prompts for the remote connection password** (minimum 12 characters, entered twice). Leave it blank to have the script generate a random 128-character password and print it.
+- Prints the **RustDesk ID** at the end.
 - **Record the ID and password in Hudu** under the client's asset for this NUC. The password is not saved anywhere on the device.
 
 ### 12. Launch and test
