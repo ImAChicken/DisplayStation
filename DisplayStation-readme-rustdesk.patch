@@ -1,0 +1,355 @@
+From 1283df0cff8e6f04f03cccaf563a0a83357d84d5 Mon Sep 17 00:00:00 2001
+From: Eddie <edwardr@atgfw.com>
+Date: Wed, 16 Dec 2026 14:37:35 -0500
+Subject: [PATCH] Add README setup guide, RustDesk install script, force Xorg
+ in configureZorin
+
+---
+ README.md                  | 115 +++++++++++++++++++++++++++++++
+ scripts/configureZorin.sh  |  27 ++++++--
+ scripts/installRustDesk.sh | 138 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 274 insertions(+), 6 deletions(-)
+ create mode 100644 README.md
+ create mode 100755 scripts/installRustDesk.sh
+
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..0ec22ff
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,115 @@
++# ATG DisplayStation
++
++In-house camera display appliance built by Applied Technology Group (ATG) to replace Eagle Eye's retired DisplayStation. It runs an auto-starting grid of RTSP camera streams (ffplay) on an Intel NUC running Zorin OS 18.
++
++> This software is maintained in-house and may have bugs. Report issues to Edward Roche — edwardr@atgfw.com.
++
++---
++
++## Hardware
++
++| Cameras on screen at once | Minimum NUC |
++|---|---|
++| Up to 16 | Intel i3, 8 GB RAM |
++| More than 16 | Higher-spec NUC (i5/i7, 16 GB) — test the layout before deploying |
++
++---
++
++## Setup
++
++### 1. Install Zorin OS 18
++- Install Zorin OS 18 on the NUC and create the local user that will run the display.
++- Auto-login is enabled by the installer (step 4), so it doesn't need to be set during the OS install.
++
++### 2. Set the BIOS to power on after an outage
++- In the NUC BIOS: **Power → After Power Failure → Power On** (wording varies slightly by model).
++- This makes the DisplayStation come back on its own after a power loss.
++
++### 3. Log in to the Xorg session
++- On the login screen, click the gear icon and choose **Zorin Desktop on Xorg** before logging in for the first time.
++- The installer also sets `WaylandEnable=false`, so after the first reboot Xorg is the only session. Xorg is required for reliable remote access (RustDesk).
++
++### 4. Install the DisplayStation software
++Open a terminal and run:
++
++```bash
++sudo apt update
++sudo apt install -y git curl
++bash <(curl -fsSL https://raw.githubusercontent.com/ImAChicken/DisplayStation/main/install.sh)
++```
++
++- The installer will ask for the user's sudo password.
++- It installs dependencies, creates the **DisplayStation** desktop icon, sets the display to start on login, and configures Zorin as an appliance:
++  - Auto-login enabled, Wayland disabled
++  - Screen blanking, sleep, and screen lock disabled
++  - Taskbar set to Intellihide
++  - **All automatic OS updates disabled** (updates must be applied manually during maintenance)
++
++### 5. Verify the taskbar settings
++The installer sets these automatically, but confirm them:
++- **Taskbar Settings → Panel Intellihide**: enabled
++- Uncheck **"Only hide the panel from windows: Overlapping"**
++- **"The panel only hides from"**: All Windows
++
++### 6. Restore defaults
++- Double-click the **DisplayStation** desktop icon → **Restore Defaults** → **DEFAULT**.
++- The software deploys preloaded with the ATG office cameras and layouts. Restore Defaults clears them so the NUC is ready for the customer's cameras.
++
++### 7. Add cameras
++- Double-click the **DisplayStation** desktop icon → **Add / Remove Cameras**.
++- If the top list is already populated, Restore Defaults (step 6) was missed.
++- Give every camera a clear, descriptive name — it makes building layouts much easier.
++- If no cameras are discovered, check the NUC's network settings (same subnet/VLAN as the cameras, ONVIF enabled on the cameras).
++
++### 8. Create a layout
++- DisplayStation icon → **New Camera Layout**.
++- An interactive menu walks through building the grid. Consider showing the customer how to do this so they can make their own layouts.
++
++### 9. Select the layout
++- DisplayStation icon → **Set Camera Layout** and choose the layout you just created.
++
++### 10. Review `SETTINGS.txt`
++Located in `~/DisplayStation/SETTINGS.txt`:
++
++| Setting | Default | Notes |
++|---|---|---|
++| `REBOOT_TIMER` | `2h` | How long each stream runs before it is refreshed. Values under ~20 seconds cause severe performance problems. |
++| `RESTART_TIME` | `20:00` | **The NUC reboots daily at this time.** Confirm with the customer that this doesn't fall during hours they rely on the display. |
++| `RUN_INDEFINITE` | `1` | `0` is test mode (each stream cycles 5 times). |
++
++### 11. Set up remote access (RustDesk)
++```bash
++bash ~/DisplayStation/scripts/installRustDesk.sh
++```
++- Installs the latest RustDesk client, generates a unique unattended-access password, applies the ATG RustDesk server settings, and prints the **RustDesk ID and password**.
++- **Record the ID and password in Hudu** under the client's asset for this NUC. The password is not saved anywhere on the device.
++
++### 12. Launch and test
++- DisplayStation icon → **Start DisplayStation**. It should work right away without a reboot.
++- **Then test a real power loss:** unplug the NUC, plug it back in, and confirm it powers on, logs in, and opens the camera layout on its own. This checks the BIOS setting, auto-login, and autostart together.
++- Connect once via RustDesk from the office to confirm remote access.
++
++---
++
++## Maintenance
++
++- **Software updates:** DisplayStation icon → **Check for Updates**. Local cameras, layouts, and settings are kept unless you choose to overwrite them.
++- **OS and RustDesk updates:** automatic updates are disabled. Apply them manually during scheduled maintenance:
++  ```bash
++  sudo apt update && sudo apt upgrade -y
++  bash ~/DisplayStation/scripts/installRustDesk.sh --update-only
++  ```
++- **Starting over:** DisplayStation icon → **Restore Defaults** deletes all cameras and layouts.
++
++---
++
++## Configuration files (not shared between sites)
++
++| File | Contents |
++|---|---|
++| `RTSP1.txt` | Cameras for this site, **including camera credentials**. |
++| `onvifScan.txt` | Latest ONVIF discovery results for this site. |
++| `customLayouts/` | Layout files |
++| `SETTINGS.txt` | Site settings (see step 10) |
++
++Never commit a site's real `RTSP1.txt` or `onvifScan.txt` back to this repository.
+diff --git a/scripts/configureZorin.sh b/scripts/configureZorin.sh
+index 5d32c6c..0920379 100644
+--- a/scripts/configureZorin.sh
++++ b/scripts/configureZorin.sh
+@@ -13,7 +13,7 @@ fi
+ CURRENT_USER=$(whoami)
+ 
+ echo ""
+-echo "[1/6] Configuring Panel..."
++echo "[1/7] Configuring Panel..."
+ 
+ # Hide from every window, and only when a window actually overlaps the panel.
+ # Zorin 18 uses intellihide-behaviour, not intellihide-mode.
+@@ -24,7 +24,7 @@ gsettings set org.gnome.shell.extensions.zorin-taskbar intellihide-hide-from-win
+ echo "Panel configured."
+ echo ""
+ 
+-echo "[2/6] Setting Super key behavior..."
++echo "[2/7] Setting Super key behavior..."
+ 
+ gsettings set org.gnome.mutter overlay-key '' 2>/dev/null
+ gsettings set org.gnome.mutter overlay-key 'Super_L' 2>/dev/null
+@@ -32,7 +32,7 @@ gsettings set org.gnome.mutter overlay-key 'Super_L' 2>/dev/null
+ echo "Super key configured."
+ echo ""
+ 
+-echo "[3/6] Disabling screen blanking & sleep..."
++echo "[3/7] Disabling screen blanking & sleep..."
+ 
+ gsettings set org.gnome.desktop.session idle-delay 0
+ gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+@@ -42,7 +42,7 @@ gsettings set org.gnome.desktop.screensaver lock-enabled false
+ echo "Sleep and lock disabled."
+ echo ""
+ 
+-echo "[4/6] Disabling ALL automatic updates..."
++echo "[4/7] Disabling ALL automatic updates..."
+ 
+ # Disable GUI update checks
+ gsettings set com.ubuntu.update-manager check-dist-upgrades 'never' 2>/dev/null
+@@ -84,7 +84,7 @@ EOF
+ echo "Automatic updates fully disabled."
+ echo ""
+ 
+-echo "[5/6] Enabling Auto Login..."
++echo "[5/7] Enabling Auto Login..."
+ 
+ GDM_CONF="/etc/gdm3/custom.conf"
+ 
+@@ -103,7 +103,22 @@ fi
+ echo "Auto login enabled for user: $CURRENT_USER"
+ echo ""
+ 
+-echo "[6/6] Finished."
++echo "[6/7] Disabling Wayland (forcing Xorg for remote access)..."
++
++# RustDesk and most remote tools need Xorg. Uncomment or add WaylandEnable=false
++# inside the [daemon] section of the GDM config.
++if grep -q "^#\?WaylandEnable" $GDM_CONF; then
++    sudo sed -i "s/^#\?WaylandEnable=.*/WaylandEnable=false/" $GDM_CONF
++elif grep -q "^\[daemon\]" $GDM_CONF; then
++    sudo sed -i "/^\[daemon\]/a WaylandEnable=false" $GDM_CONF
++else
++    printf "[daemon]\nWaylandEnable=false\n" | sudo tee -a $GDM_CONF > /dev/null
++fi
++
++echo "Wayland disabled. Xorg will be used after reboot."
++echo ""
++
++echo "[7/7] Finished."
+ 
+ echo ""
+ echo "======================================"
+diff --git a/scripts/installRustDesk.sh b/scripts/installRustDesk.sh
+new file mode 100755
+index 0000000..0780487
+--- /dev/null
++++ b/scripts/installRustDesk.sh
+@@ -0,0 +1,138 @@
++#!/bin/bash
++# ====================================================
++# DisplayStation - RustDesk unattended access setup
++#
++# Usage:
++#   bash scripts/installRustDesk.sh               # install/upgrade, set a NEW password, print ID + password
++#   bash scripts/installRustDesk.sh --update-only # install/upgrade only, keep existing password
++#
++# Record the printed ID and password in Hudu. The password is NOT saved on this device.
++# ====================================================
++
++set -uo pipefail
++
++# ----------------------------------------------------
++# ATG RustDesk server settings
++# Leave blank to use RustDesk's public servers (not recommended for client sites).
++# Fill in EITHER the three server values OR the exported config string.
++# ----------------------------------------------------
++RUSTDESK_ID_SERVER=""      # e.g. rustdesk.example.com
++RUSTDESK_RELAY_SERVER=""   # usually the same host as the ID server
++RUSTDESK_KEY=""            # contents of id_ed25519.pub from the server's data folder
++RUSTDESK_CONFIG_STRING=""  # alternative: config string exported from a configured client
++
++PW_LENGTH=128              # unattended-access password length (letters and digits only)
++
++# ----------------------------------------------------
++
++if [ "$EUID" -eq 0 ]; then
++    echo "Run this script as the normal user, NOT sudo."
++    exit 1
++fi
++
++UPDATE_ONLY=0
++[ "${1:-}" = "--update-only" ] && UPDATE_ONLY=1
++
++ARCH="$(dpkg --print-architecture)"
++case "$ARCH" in
++    amd64) DEB_SUFFIX="x86_64.deb" ;;
++    arm64) DEB_SUFFIX="aarch64.deb" ;;
++    *) echo "Unsupported architecture: $ARCH"; exit 1 ;;
++esac
++
++echo "======================================"
++echo "RustDesk setup for DisplayStation"
++echo "======================================"
++
++# ----------------------------------------------------
++# 1. Download the latest stable release (pre-releases are skipped)
++# ----------------------------------------------------
++echo "[1/4] Finding latest RustDesk release..."
++
++DEB_URL="$(curl -fsSL https://api.github.com/repos/rustdesk/rustdesk/releases/latest | python3 -c '
++import json, sys
++suffix = sys.argv[1]
++for asset in json.load(sys.stdin).get("assets", []):
++    name = asset["name"]
++    if name.startswith("rustdesk-") and name.endswith(suffix) and "sciter" not in name:
++        print(asset["browser_download_url"])
++        break
++' "$DEB_SUFFIX")"
++
++if [ -z "$DEB_URL" ]; then
++    echo "ERROR: Could not find a RustDesk .deb for $ARCH. Check internet access to github.com."
++    exit 1
++fi
++
++TMP_DIR="$(mktemp -d)"
++trap 'rm -rf "$TMP_DIR"' EXIT
++DEB_FILE="$TMP_DIR/$(basename "$DEB_URL")"
++
++echo "Downloading $(basename "$DEB_URL")..."
++if ! curl -fL --retry 3 -o "$DEB_FILE" "$DEB_URL"; then
++    echo "ERROR: Download failed."
++    exit 1
++fi
++
++# ----------------------------------------------------
++# 2. Install and start the service
++# ----------------------------------------------------
++echo "[2/4] Installing RustDesk..."
++
++sudo apt install -y "$DEB_FILE" || { echo "ERROR: apt install failed."; exit 1; }
++sudo systemctl enable --now rustdesk
++sleep 5   # give the service time to create its config
++
++if [ "$UPDATE_ONLY" -eq 1 ]; then
++    echo ""
++    echo "RustDesk updated: $(rustdesk --version 2>/dev/null || echo 'version unknown')"
++    echo "Existing password and server settings were kept."
++    exit 0
++fi
++
++# ----------------------------------------------------
++# 3. Point the client at the ATG server
++# ----------------------------------------------------
++echo "[3/4] Applying server settings..."
++
++if [ -n "$RUSTDESK_CONFIG_STRING" ]; then
++    sudo rustdesk --config "$RUSTDESK_CONFIG_STRING"
++    echo "Applied exported config string."
++elif [ -n "$RUSTDESK_ID_SERVER" ]; then
++    sudo rustdesk --option custom-rendezvous-server "$RUSTDESK_ID_SERVER"
++    sudo rustdesk --option relay-server "${RUSTDESK_RELAY_SERVER:-$RUSTDESK_ID_SERVER}"
++    [ -n "$RUSTDESK_KEY" ] && sudo rustdesk --option key "$RUSTDESK_KEY"
++    echo "Using ID server: $RUSTDESK_ID_SERVER"
++else
++    echo "WARNING: No ATG server configured. Using RustDesk public servers."
++fi
++
++# ----------------------------------------------------
++# 4. Set a unique unattended-access password
++# ----------------------------------------------------
++echo "[4/4] Setting unattended-access password..."
++
++RD_PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$PW_LENGTH")"
++sudo rustdesk --password "$RD_PASSWORD" > /dev/null
++
++sudo systemctl restart rustdesk
++sleep 5
++
++RD_ID=""
++for _ in 1 2 3 4 5 6; do
++    RD_ID="$(sudo rustdesk --get-id 2>/dev/null | tr -d '[:space:]')"
++    [ -n "$RD_ID" ] && break
++    sleep 5
++done
++
++echo ""
++echo "======================================"
++echo " RECORD THESE IN HUDU NOW"
++echo "======================================"
++echo " Host:     $(hostname)"
++echo " RustDesk ID: ${RD_ID:-<not ready - run: sudo rustdesk --get-id>}"
++echo " Password:"
++echo "$RD_PASSWORD"
++echo "======================================"
++echo "The password is not stored anywhere on this device."
++echo "Test a connection from the office before leaving site."
+-- 
+2.43.0
+
